@@ -1,7 +1,19 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { searchCardsByName, fetchCardByName, fetchArchetypes, fetchCardsByArchetype } from '../services/cardApi';
 import type { Card } from '../types/game';
+
+function LazyImg({ src, alt, className }: { src: string; alt: string; className: string }) {
+  return (
+    <img
+      src={src}
+      alt={alt}
+      className={className}
+      loading="lazy"
+      decoding="async"
+    />
+  );
+}
 
 export default function DeckEditor() {
   const setScreen = useGameStore((s) => s.setScreen);
@@ -33,6 +45,9 @@ export default function DeckEditor() {
   const [archetypeCards, setArchetypeCards] = useState<Card[]>([]);
   const [isLoadingArchetype, setIsLoadingArchetype] = useState(false);
   const [archetypePage, setArchetypePage] = useState(0);
+  const [archetypeFilter, setArchetypeFilter] = useState('');
+  const [showArchetypeDropdown, setShowArchetypeDropdown] = useState(false);
+  const archetypeDropdownRef = useRef<HTMLDivElement>(null);
 
   const currentDeckNames = activeTab === 'main' ? mainDeckNames : extraDeckNames;
 
@@ -61,6 +76,17 @@ export default function DeckEditor() {
     loadArchetypes();
   }, []);
 
+  // Close archetype dropdown on click outside
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (archetypeDropdownRef.current && !archetypeDropdownRef.current.contains(e.target as Node)) {
+        setShowArchetypeDropdown(false);
+      }
+    }
+    window.addEventListener('click', handleClick);
+    return () => window.removeEventListener('click', handleClick);
+  }, []);
+
   const handleSearch = useCallback(async () => {
     if (!searchQuery.trim()) return;
     setIsSearching(true);
@@ -76,6 +102,8 @@ export default function DeckEditor() {
 
   const handleArchetypeChange = async (archetype: string) => {
     setSelectedArchetype(archetype);
+    setShowArchetypeDropdown(false);
+    setArchetypeFilter('');
     if (!archetype) {
       setArchetypeCards([]);
       return;
@@ -87,6 +115,10 @@ export default function DeckEditor() {
     setIsLoadingArchetype(false);
   };
 
+  const filteredArchetypes = archetypes.filter((a) =>
+    a.toLowerCase().includes(archetypeFilter.toLowerCase())
+  );
+
   const CardGrid = ({ cards, page, setPage }: { cards: Card[]; page: number; setPage: (p: number) => void }) => (
     <>
       <div className="flex flex-wrap gap-3">
@@ -95,7 +127,7 @@ export default function DeckEditor() {
           .map((card) => (
             <div key={card.id} className="flex flex-col items-center gap-1">
               <div className="w-20 h-28 rounded overflow-hidden">
-                <img
+                <LazyImg
                   src={card.smallImageUrl}
                   alt={card.name}
                   className="w-full h-full object-cover"
@@ -190,7 +222,7 @@ export default function DeckEditor() {
                   <div key={`${name}-${i}`} className="relative group">
                     <div className="w-14 h-20 rounded overflow-hidden">
                       {card ? (
-                        <img
+                        <LazyImg
                           src={card.smallImageUrl}
                           alt={card.name}
                           className="w-full h-full object-cover"
@@ -266,18 +298,37 @@ export default function DeckEditor() {
           {rightPanel === 'archetype' && (
             <>
               {/* Archetype selector */}
-              <div className="p-4 border-b border-white/10">
-                <select
-                  value={selectedArchetype}
-                  onChange={(e) => handleArchetypeChange(e.target.value)}
-                  className="w-full px-4 py-2 bg-white/10 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-accent appearance-none cursor-pointer"
-                  style={{ backgroundImage: 'none' }}
-                >
-                  <option value="" className="bg-gray-800">Select an archetype...</option>
-                  {archetypes.map((a) => (
-                    <option key={a} value={a} className="bg-gray-800">{a}</option>
-                  ))}
-                </select>
+              <div className="p-4 border-b border-white/10" ref={archetypeDropdownRef}>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={selectedArchetype || archetypeFilter}
+                    onChange={(e) => {
+                      setArchetypeFilter(e.target.value);
+                      setShowArchetypeDropdown(true);
+                    }}
+                    onFocus={() => setShowArchetypeDropdown(true)}
+                    placeholder="Type to search archetypes..."
+                    className="w-full px-4 py-2 bg-white/10 rounded-lg text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-accent"
+                  />
+                  {showArchetypeDropdown && (
+                    <div className="absolute top-full left-0 right-0 mt-1 max-h-60 overflow-auto bg-gray-800 border border-white/10 rounded-lg z-20 shadow-xl">
+                      {filteredArchetypes.length === 0 ? (
+                        <div className="px-4 py-2 text-white/40 text-sm">No archetypes found</div>
+                      ) : (
+                        filteredArchetypes.slice(0, 50).map((a) => (
+                          <button
+                            key={a}
+                            onClick={() => handleArchetypeChange(a)}
+                            className="w-full text-left px-4 py-2 text-sm text-white hover:bg-white/10 transition-colors"
+                          >
+                            {a}
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Archetype results */}
