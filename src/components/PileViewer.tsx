@@ -1,3 +1,4 @@
+import { useRef, useEffect } from 'react';
 import { useGameStore } from '../store/gameStore';
 import type { CardInstance } from '../types/game';
 
@@ -11,12 +12,70 @@ function CardDisplay({ card, size = 'medium' }: { card: CardInstance; size?: 'sm
 
   return (
     <div className={`${sizeClasses[size]} relative rounded-lg overflow-hidden`}>
-      <img
-        src={card.smallImageUrl}
-        alt={card.name}
-        className="w-full h-full object-cover"
-        draggable={false}
-      />
+      {card.isFaceUp ? (
+        <img
+          src={card.smallImageUrl}
+          alt={card.name}
+          className="w-full h-full object-cover"
+          draggable={false}
+        />
+      ) : (
+        <img
+          src="https://ms.yugipedia.com//thumb/e/e5/Back-EN.png/400px-Back-EN.png"
+          alt="Card Back"
+          className="w-full h-full object-cover"
+          draggable={false}
+        />
+      )}
+    </div>
+  );
+}
+
+function PileCard({
+  card,
+  onMoveToTempHand,
+}: {
+  card: CardInstance;
+  onMoveToTempHand: () => void;
+}) {
+  const clickTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (clickTimeoutRef.current) {
+        clearTimeout(clickTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const handleClick = () => {
+    if (clickTimeoutRef.current) {
+      clearTimeout(clickTimeoutRef.current);
+      clickTimeoutRef.current = null;
+      return;
+    }
+    clickTimeoutRef.current = setTimeout(() => {
+      clickTimeoutRef.current = null;
+      onMoveToTempHand();
+    }, 250);
+  };
+
+  const handleDoubleClick = () => {
+    if (clickTimeoutRef.current) {
+      clearTimeout(clickTimeoutRef.current);
+      clickTimeoutRef.current = null;
+    }
+    useGameStore.getState().setDetailCard(card);
+  };
+
+  return (
+    <div
+      className="cursor-pointer hover:scale-105 transition-transform p-0 inline-block"
+      onClick={handleClick}
+      onDoubleClick={handleDoubleClick}
+      title="Click to add to search results, double-click to view details"
+    >
+      <CardDisplay card={card} size="medium" />
     </div>
   );
 }
@@ -51,6 +110,13 @@ export default function PileViewer() {
       cards = player.extraDeck;
       title = 'Extra Deck';
       break;
+    case 'monsterStack': {
+      const zone = player.monsterZones[pileViewer.index ?? 0];
+      if (!zone?.card) return null;
+      cards = [zone.card, ...zone.underneath];
+      title = 'Monster Stack';
+      break;
+    }
     default:
       return null;
   }
@@ -80,21 +146,24 @@ export default function PileViewer() {
           ) : (
             <div className="flex flex-wrap gap-3 content-start">
               {cards.map((card) => (
-                <button
+                <PileCard
                   key={card.instanceId}
-                  className="cursor-pointer hover:scale-105 transition-transform bg-transparent border-none p-0"
-                  onClick={() => moveToTempHand(pileViewer.playerId, pileViewer.zone, card.instanceId)}
-                  title={`Add to search results`}
-                >
-                  <CardDisplay card={card} size="medium" />
-                </button>
+                  card={card}
+                  onMoveToTempHand={() => {
+                    if (pileViewer.zone === 'monsterStack') {
+                      moveToTempHand(pileViewer.playerId, 'monsterZones', card.instanceId);
+                    } else {
+                      moveToTempHand(pileViewer.playerId, pileViewer.zone, card.instanceId);
+                    }
+                  }}
+                />
               ))}
             </div>
           )}
         </div>
 
         <p className="text-white/40 text-sm text-center mt-4">
-          Click a card to add it to your search results
+          Click a card to add it to your search results · Double-click to view details
         </p>
       </div>
     </div>

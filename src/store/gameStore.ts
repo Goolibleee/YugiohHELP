@@ -23,6 +23,8 @@ function createEmptyZones(type: 'monster' | 'spellTrap', count: number): Zone[] 
     id: `${type}-${i}`,
     type,
     card: null,
+    underneath: [],
+    counters: 0,
   }));
 }
 
@@ -46,7 +48,7 @@ function createPlayerState(id: 1 | 2, name: string): PlayerState {
     extraDeck: [],
     monsterZones: createEmptyZones('monster', 5),
     spellTrapZones: createEmptyZones('spellTrap', 5),
-    fieldZone: { id: 'field', type: 'field', card: null },
+    fieldZone: { id: 'field', type: 'field', card: null, underneath: [], counters: 0 },
   };
 }
 
@@ -59,7 +61,7 @@ interface GameStore {
   selectedCard: { playerId: 1 | 2; location: string; card: CardInstance } | null;
   detailCard: CardInstance | null;
   contextMenu: { x: number; y: number; card: CardInstance; playerId: 1 | 2; location: string; index: number | null } | null;
-  pileViewer: { playerId: 1 | 2; zone: string } | null;
+  pileViewer: { playerId: 1 | 2; zone: string; index?: number } | null;
 
   initializeDecks: (p1Main: CardInstance[], p1Extra: CardInstance[], p2Main: CardInstance[], p2Extra: CardInstance[]) => void;
   drawCards: (playerId: 1 | 2, count: number) => void;
@@ -70,17 +72,24 @@ interface GameStore {
     fromIndex: number | null,
     toPlayer: 1 | 2,
     toZone: string,
-    toIndex: number | null
+    toIndex: number | null,
+    toSubZone?: string
   ) => void;
   setCardFaceUp: (playerId: 1 | 2, zone: string, index: number | null, faceUp: boolean) => void;
   setCardAttack: (playerId: 1 | 2, zone: string, index: number | null, isAttack: boolean) => void;
   setSelectedCard: (selection: { playerId: 1 | 2; location: string; card: CardInstance } | null) => void;
   setDetailCard: (card: CardInstance | null) => void;
   setContextMenu: (menu: { x: number; y: number; card: CardInstance; playerId: 1 | 2; location: string; index: number | null } | null) => void;
-  openPileViewer: (playerId: 1 | 2, zone: string) => void;
+  openPileViewer: (playerId: 1 | 2, zone: string, index?: number) => void;
   closePileViewer: () => void;
   moveToTempHand: (playerId: 1 | 2, zone: string, cardInstanceId: string) => void;
   sendToGraveyard: (playerId: 1 | 2, zone: string, index: number | null) => void;
+
+  spawnToken: (playerId: 1 | 2, zone: string, index: number | null, subZone: string | undefined, token: Card) => void;
+  incrementCounter: (playerId: 1 | 2, zone: string, index: number | null) => void;
+  decrementCounter: (playerId: 1 | 2, zone: string, index: number | null) => void;
+  rollDice: () => void;
+  diceRoll: number | null;
 }
 
 function getPlayer(state: GameStore, id: 1 | 2): PlayerState {
@@ -142,14 +151,21 @@ function removeCardFromZone(player: PlayerState, zone: string, index: number | n
     newPlayer.extraDeck = player.extraDeck.filter((_, i) => i !== index);
   } else if (zone === 'monsterZones') {
     const zones = [...player.monsterZones];
-    zones[index ?? 0] = { ...zones[index ?? 0], card: null };
+    const current = zones[index ?? 0];
+    if (current.underneath.length > 0) {
+      const newUnderneath = [...current.underneath];
+      const newTop = newUnderneath.pop()!;
+      zones[index ?? 0] = { ...current, card: newTop, underneath: newUnderneath, counters: current.counters };
+    } else {
+      zones[index ?? 0] = { ...current, card: null, underneath: [], counters: 0 };
+    }
     newPlayer.monsterZones = zones;
   } else if (zone === 'spellTrapZones') {
     const zones = [...player.spellTrapZones];
-    zones[index ?? 0] = { ...zones[index ?? 0], card: null };
+    zones[index ?? 0] = { ...zones[index ?? 0], card: null, counters: 0 };
     newPlayer.spellTrapZones = zones;
   } else if (zone === 'fieldZone') {
-    newPlayer.fieldZone = { ...player.fieldZone, card: null };
+    newPlayer.fieldZone = { ...player.fieldZone, card: null, counters: 0 };
   }
   return newPlayer;
 }
@@ -170,7 +186,12 @@ function addCardToZone(player: PlayerState, zone: string, index: number | null, 
     newPlayer.extraDeck = [...player.extraDeck, card];
   } else if (zone === 'monsterZones') {
     const zones = [...player.monsterZones];
-    zones[index ?? 0] = { ...zones[index ?? 0], card };
+    const current = zones[index ?? 0];
+    if (current.card) {
+      zones[index ?? 0] = { ...current, card, underneath: [...current.underneath, current.card] };
+    } else {
+      zones[index ?? 0] = { ...current, card, underneath: [] };
+    }
     newPlayer.monsterZones = zones;
   } else if (zone === 'spellTrapZones') {
     const zones = [...player.spellTrapZones];
@@ -192,6 +213,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   detailCard: null,
   contextMenu: null,
   pileViewer: null,
+  diceRoll: null,
 
   initializeDecks: (p1Main, p1Extra, p2Main, p2Extra) => {
     set((state) => {
@@ -220,7 +242,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }));
   },
 
-  moveCard: (fromPlayer, fromZone, fromIndex, toPlayer, toZone, toIndex) => {
+  moveCard: (fromPlayer, fromZone, fromIndex, toPlayer, toZone, toIndex, toSubZone) => {
     set((state) => {
       let cardToMove: CardInstance | null = null;
 
@@ -239,6 +261,32 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
       if (fromZone === 'deck' || fromZone === 'extraDeck') {
         cardToMove = { ...cardToMove, isFaceUp: true };
+      }
+
+      // Reset to face-up upright when leaving monster/spell zones
+      if (fromZone === 'monsterZones' || fromZone === 'spellTrapZones') {
+        cardToMove = { ...cardToMove, isFaceUp: true, isAttack: true };
+      }
+
+      // Apply sub-zone orientation when entering monster/spell zones
+      if (toZone === 'monsterZones') {
+        if (toSubZone === 'atkUp') {
+          cardToMove = { ...cardToMove, isFaceUp: true, isAttack: true };
+        } else if (toSubZone === 'defUp') {
+          cardToMove = { ...cardToMove, isFaceUp: true, isAttack: false };
+        } else if (toSubZone === 'defDown') {
+          cardToMove = { ...cardToMove, isFaceUp: false, isAttack: false };
+        } else {
+          cardToMove = { ...cardToMove, isFaceUp: true, isAttack: true };
+        }
+      } else if (toZone === 'spellTrapZones') {
+        if (toSubZone === 'faceUp') {
+          cardToMove = { ...cardToMove, isFaceUp: true, isAttack: true };
+        } else if (toSubZone === 'faceDown') {
+          cardToMove = { ...cardToMove, isFaceUp: false, isAttack: true };
+        } else {
+          cardToMove = { ...cardToMove, isFaceUp: true, isAttack: true };
+        }
       }
 
       let newState: Partial<GameStore> = {};
@@ -263,9 +311,22 @@ export const useGameStore = create<GameStore>((set, get) => ({
         );
         newState.extraMonsterZones = newEmzs;
       } else {
-        const dest = getPlayer({ ...state, ...newState } as GameStore, toPlayer);
-        const newDest = addCardToZone(dest, toZone, toIndex, cardToMove);
-        newState = { ...newState, ...setPlayer({ ...state, ...newState } as GameStore, toPlayer, newDest) };
+        // Block spell/trap zones if already occupied
+        if (toZone === 'spellTrapZones') {
+          const dest = getPlayer({ ...state, ...newState } as GameStore, toPlayer);
+          if (dest.spellTrapZones[toIndex ?? 0]?.card) return state;
+        }
+
+        // Destroy tokens moving to non-field zones
+        const isToken = cardToMove.isToken;
+        const isNonFieldZone = toZone === 'hand' || toZone === 'deck' || toZone === 'graveyard' || toZone === 'banished' || toZone === 'tempHand' || toZone === 'extraDeck';
+        if (isToken && isNonFieldZone) {
+          // Token is destroyed — don't add to destination
+        } else {
+          const dest = getPlayer({ ...state, ...newState } as GameStore, toPlayer);
+          const newDest = addCardToZone(dest, toZone, toIndex, cardToMove);
+          newState = { ...newState, ...setPlayer({ ...state, ...newState } as GameStore, toPlayer, newDest) };
+        }
       }
 
       return newState;
@@ -338,7 +399,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   setSelectedCard: (selection) => set({ selectedCard: selection }),
   setDetailCard: (card) => set({ detailCard: card }),
   setContextMenu: (menu) => set({ contextMenu: menu }),
-  openPileViewer: (playerId, zone) => set({ pileViewer: { playerId, zone } }),
+  openPileViewer: (playerId, zone, index) => set({ pileViewer: { playerId, zone, index } }),
   closePileViewer: () => set({ pileViewer: null }),
 
   moveToTempHand: (playerId: 1 | 2, zone: string, cardInstanceId: string) => {
@@ -347,27 +408,53 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const arr = getZoneArray(player, zone);
       if (!arr) return state;
 
-      const cardIndex = arr.findIndex((item: any) => {
+      // Check top card first
+      let cardIndex = arr.findIndex((item: any) => {
         if (zone === 'monsterZones' || zone === 'spellTrapZones' || zone === 'fieldZone') {
           return (item as Zone).card?.instanceId === cardInstanceId;
         }
         return (item as CardInstance).instanceId === cardInstanceId;
       });
 
-      if (cardIndex === -1) return state;
+      let card: CardInstance | null = null;
+      let isUnderneath = false;
 
-      let card: CardInstance | null;
-      if (zone === 'monsterZones' || zone === 'spellTrapZones') {
-        card = (arr[cardIndex] as Zone).card;
-      } else if (zone === 'fieldZone') {
-        card = (arr[0] as Zone).card;
-      } else {
-        card = arr[cardIndex] as CardInstance;
+      if (cardIndex !== -1) {
+        if (zone === 'monsterZones' || zone === 'spellTrapZones') {
+          card = (arr[cardIndex] as Zone).card;
+        } else if (zone === 'fieldZone') {
+          card = (arr[0] as Zone).card;
+        } else {
+          card = arr[cardIndex] as CardInstance;
+        }
       }
 
-      if (!card) return state;
+      // Also search underneath for monster zones
+      if (zone === 'monsterZones' && cardIndex === -1) {
+        for (let i = 0; i < arr.length; i++) {
+          const z = arr[i] as Zone;
+          const uIdx = z.underneath.findIndex((c) => c.instanceId === cardInstanceId);
+          if (uIdx !== -1) {
+            cardIndex = i;
+            card = z.underneath[uIdx];
+            isUnderneath = true;
+            break;
+          }
+        }
+      }
 
-      let newPlayer = removeCardFromZone(player, zone, cardIndex);
+      if (!card || cardIndex === -1) return state;
+
+      let newPlayer: PlayerState;
+      if (isUnderneath && zone === 'monsterZones') {
+        const zones = [...player.monsterZones];
+        const z = zones[cardIndex];
+        zones[cardIndex] = { ...z, underneath: z.underneath.filter((c) => c.instanceId !== cardInstanceId) };
+        newPlayer = { ...player, monsterZones: zones };
+      } else {
+        newPlayer = removeCardFromZone(player, zone, cardIndex);
+      }
+
       newPlayer.tempHand = [...newPlayer.tempHand, { ...card, isFaceUp: true }];
 
       return setPlayer(state, playerId, newPlayer);
@@ -396,8 +483,99 @@ export const useGameStore = create<GameStore>((set, get) => ({
       if (!card) return state;
 
       const newPlayer = removeCardFromZone(player, zone, index);
-      newPlayer.graveyard = [...newPlayer.graveyard, card];
+      // Destroy token instead of sending to GY
+      if (!card.isToken) {
+        newPlayer.graveyard = [...newPlayer.graveyard, card];
+      }
       return setPlayer(state, playerId, newPlayer);
     });
+  },
+
+  spawnToken: (playerId, zone, index, subZone, token) => {
+    set((state) => {
+      const instance: CardInstance = {
+        ...token,
+        cardId: token.id,
+        instanceId: `token-${++instanceCounter}-${Date.now()}`,
+        isFaceUp: true,
+        isAttack: true,
+        isToken: true,
+      };
+
+      let newState: Partial<GameStore> = {};
+
+      if (zone === 'monsterZones') {
+        if (subZone === 'defUp') {
+          instance.isFaceUp = true;
+          instance.isAttack = false;
+        } else if (subZone === 'defDown') {
+          instance.isFaceUp = false;
+          instance.isAttack = false;
+        }
+        const dest = getPlayer(state, playerId);
+        const newDest = addCardToZone(dest, zone, index, instance);
+        newState = { ...newState, ...setPlayer(state, playerId, newDest) };
+      } else if (zone === 'spellTrapZones') {
+        if (subZone === 'faceDown') {
+          instance.isFaceUp = false;
+        }
+        const dest = getPlayer(state, playerId);
+        const newDest = addCardToZone(dest, zone, index, instance);
+        newState = { ...newState, ...setPlayer(state, playerId, newDest) };
+      } else {
+        const dest = getPlayer(state, playerId);
+        const newDest = addCardToZone(dest, zone, index, instance);
+        newState = { ...newState, ...setPlayer(state, playerId, newDest) };
+      }
+
+      return newState;
+    });
+  },
+
+  incrementCounter: (playerId, zone, index) => {
+    set((state) => {
+      const player = getPlayer(state, playerId);
+      if (zone === 'monsterZones') {
+        const zones = [...player.monsterZones];
+        zones[index ?? 0] = { ...zones[index ?? 0], counters: zones[index ?? 0].counters + 1 };
+        return setPlayer(state, playerId, { ...player, monsterZones: zones });
+      }
+      if (zone === 'spellTrapZones') {
+        const zones = [...player.spellTrapZones];
+        zones[index ?? 0] = { ...zones[index ?? 0], counters: zones[index ?? 0].counters + 1 };
+        return setPlayer(state, playerId, { ...player, spellTrapZones: zones });
+      }
+      if (zone === 'fieldZone') {
+        return setPlayer(state, playerId, { ...player, fieldZone: { ...player.fieldZone, counters: player.fieldZone.counters + 1 } });
+      }
+      return state;
+    });
+  },
+
+  decrementCounter: (playerId, zone, index) => {
+    set((state) => {
+      const player = getPlayer(state, playerId);
+      if (zone === 'monsterZones') {
+        const zones = [...player.monsterZones];
+        const newCount = Math.max(0, zones[index ?? 0].counters - 1);
+        zones[index ?? 0] = { ...zones[index ?? 0], counters: newCount };
+        return setPlayer(state, playerId, { ...player, monsterZones: zones });
+      }
+      if (zone === 'spellTrapZones') {
+        const zones = [...player.spellTrapZones];
+        const newCount = Math.max(0, zones[index ?? 0].counters - 1);
+        zones[index ?? 0] = { ...zones[index ?? 0], counters: newCount };
+        return setPlayer(state, playerId, { ...player, spellTrapZones: zones });
+      }
+      if (zone === 'fieldZone') {
+        const newCount = Math.max(0, player.fieldZone.counters - 1);
+        return setPlayer(state, playerId, { ...player, fieldZone: { ...player.fieldZone, counters: newCount } });
+      }
+      return state;
+    });
+  },
+
+  rollDice: () => {
+    set({ diceRoll: Math.floor(Math.random() * 6) + 1 });
   },
 }));

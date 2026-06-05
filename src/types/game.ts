@@ -27,6 +27,7 @@ export interface CardInstance {
   smallImageUrl: string;
   isFaceUp: boolean;
   isAttack: boolean;
+  isToken?: boolean;
 }
 
 export type ZoneType = 'monster' | 'spellTrap' | 'field' | 'extra' | 'deck' | 'gy' | 'banished' | 'hand';
@@ -35,6 +36,8 @@ export interface Zone {
   id: string;
   type: ZoneType;
   card: CardInstance | null;
+  underneath: CardInstance[];
+  counters: number;
 }
 
 export interface ExtraMonsterZone {
@@ -66,8 +69,11 @@ export interface GameState {
   extraMonsterZones: ExtraMonsterZone[];
 }
 
+export type SubZoneType = 'atkUp' | 'defUp' | 'defDown' | 'faceUp' | 'faceDown';
+
 export type Location = {
   playerId: 1 | 2;
   zoneType: ZoneType;
   zoneIndex?: number;
+  subZone?: SubZoneType;
 };

@@ -21,7 +21,7 @@ export default function CardContextMenu() {
 
   return (
     <div
-      className="fixed z-50 bg-gray-800 border border-white/20 rounded-lg shadow-xl py-1 min-w-[180px]"
+      className="fixed z-[60] bg-gray-800 border border-white/20 rounded-lg shadow-xl py-1 min-w-[180px]"
       style={{ left: contextMenu.x, top: contextMenu.y }}
       onClick={(e) => e.stopPropagation()}
     >

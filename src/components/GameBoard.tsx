@@ -12,6 +12,7 @@ import CardContextMenu from './CardContextMenu';
 import PileViewer from './PileViewer';
 import ExtraMonsterZone from './ExtraMonsterZone';
 import CardComponent from './Card';
+import Sidebar from './Sidebar';
 
 function PlayerInfo({ player, isActive, isOpponent }: { player: PlayerState; isActive: boolean; isOpponent?: boolean }) {
   const textRot = isOpponent ? 'rotate-180' : '';
@@ -47,6 +48,7 @@ function PlayerZones({ player, isOpponent }: { player: PlayerState; isOpponent?:
           card={player.fieldZone.card}
           label="Field"
           isOpponent={isOpponent}
+          counters={player.fieldZone.counters}
         />
         <Zone
           id={`${player.id}-extra`}
@@ -61,16 +63,16 @@ function PlayerZones({ player, isOpponent }: { player: PlayerState; isOpponent?:
         />
       </div>
 
-      {/* Center: S/T row above Monster row */}
+      {/* Center: Monster row above S/T row */}
       <div className="flex flex-col gap-2">
         <div className="flex gap-2">
-          {player.spellTrapZones.map((zone, i) => (
-            <Zone key={zone.id} id={`${player.id}-spell-${i}`} type="spellTrapZones" playerId={player.id} index={i} card={zone.card} isOpponent={isOpponent} />
+          {player.monsterZones.map((zone, i) => (
+            <Zone key={zone.id} id={`${player.id}-monster-${i}`} type="monsterZones" playerId={player.id} index={i} card={zone.card} isOpponent={isOpponent} counters={zone.counters} />
           ))}
         </div>
         <div className="flex gap-2">
-          {player.monsterZones.map((zone, i) => (
-            <Zone key={zone.id} id={`${player.id}-monster-${i}`} type="monsterZones" playerId={player.id} index={i} card={zone.card} isOpponent={isOpponent} />
+          {player.spellTrapZones.map((zone, i) => (
+            <Zone key={zone.id} id={`${player.id}-spell-${i}`} type="spellTrapZones" playerId={player.id} index={i} card={zone.card} isOpponent={isOpponent} counters={zone.counters} />
           ))}
         </div>
       </div>
@@ -93,6 +95,8 @@ export default function GameBoard() {
   const activePlayer = useGameStore((s) => s.activePlayer);
   const extraMonsterZones = useGameStore((s) => s.extraMonsterZones);
   const moveCard = useGameStore((s) => s.moveCard);
+  const spawnToken = useGameStore((s) => s.spawnToken);
+  const incrementCounter = useGameStore((s) => s.incrementCounter);
   const [activeDrag, setActiveDrag] = useState<{ card: CardInstance; playerId: 1 | 2; location: string; index: number } | null>(null);
 
   const bottomPlayer = activePlayer === 1 ? player1 : player2;
@@ -117,71 +121,108 @@ export default function GameBoard() {
     const activeData = active.data.current as any;
     const overData = over.data.current as any;
     if (!activeData || !overData) return;
-    moveCard(activeData.playerId, activeData.location, activeData.index ?? null, overData.playerId, overData.zone, overData.index ?? null);
+
+    // Handle sidebar token spawn
+    if (activeData.type === 'token') {
+      const destZone = overData.zone;
+      if (destZone === 'monsterZones' || destZone === 'spellTrapZones' || destZone === 'fieldZone' || destZone === 'extraMonsterZone') {
+        spawnToken(
+          overData.playerId,
+          destZone,
+          overData.index ?? null,
+          overData.subZone,
+          activeData.token
+        );
+      }
+      return;
+    }
+
+    // Handle sidebar counter drop
+    if (activeData.type === 'counter') {
+      const destZone = overData.zone;
+      if (destZone === 'monsterZones' || destZone === 'spellTrapZones' || destZone === 'fieldZone') {
+        incrementCounter(overData.playerId, destZone, overData.index ?? null);
+      }
+      return;
+    }
+
+    // Normal card move
+    moveCard(
+      activeData.playerId,
+      activeData.location,
+      activeData.index ?? null,
+      overData.playerId,
+      overData.zone,
+      overData.index ?? null,
+      overData.subZone
+    );
   };
 
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-      <div className="h-screen flex flex-col bg-black overflow-hidden">
+      <div className="h-screen flex bg-black overflow-hidden">
+        <Sidebar />
+        <div className="flex-1 flex flex-col overflow-hidden">
 
-        {/* TOP: Opponent (rotated 180°) */}
-        <div className="flex-1 overflow-auto min-h-0 rotate-180 flex flex-col items-center gap-2 p-3">
-          {/* PlayerZones FIRST so it appears near the center (bottom of visible area) after rotation */}
-          <div className="translate-x-20">
-            <PlayerZones player={topPlayer} isOpponent={true} />
-          </div>
-          <PlayerInfo player={topPlayer} isActive={false} isOpponent={true} />
-          {/* Hand LAST so it appears at the top edge (furthest from player) after rotation */}
-          <div className="flex items-start justify-center gap-3 w-full">
-            <Hand cards={topPlayer.hand} playerId={topPlayer.id} showFaceUp={false} isOpponent={true} />
-            <TempHand cards={topPlayer.tempHand} playerId={topPlayer.id} isOpponent={true} />
-          </div>
-        </div>
-
-        {/* CENTER: EMZ strip — just one row tall, aligned with monster zones */}
-        <div className="shrink-0 flex justify-center items-start gap-4 py-1 bg-black">
-          {/* Left spacer */}
-          <div className="flex flex-col gap-2">
-            <div className="w-20 h-0" />
-            <div className="w-20 h-0" />
+          {/* TOP: Opponent (rotated 180°) */}
+          <div className="flex-1 overflow-auto min-h-0 rotate-180 flex flex-col items-center gap-2 p-3">
+            {/* PlayerZones FIRST so it appears near the center (bottom of visible area) after rotation */}
+            <div className="translate-x-20">
+              <PlayerZones player={topPlayer} isOpponent={true} />
+            </div>
+            <PlayerInfo player={topPlayer} isActive={false} isOpponent={true} />
+            {/* Hand LAST so it appears at the top edge (furthest from player) after rotation */}
+            <div className="flex items-start justify-center gap-3 w-full">
+              <Hand cards={topPlayer.hand} playerId={topPlayer.id} showFaceUp={false} isOpponent={true} />
+              <TempHand cards={topPlayer.tempHand} playerId={topPlayer.id} isOpponent={true} />
+            </div>
           </div>
 
-          {/* Monster row with EMZs at zone 1 and zone 3 (0-indexed) */}
-          <div className="flex gap-2">
-            <div className="w-20" />
-            {activePlayer === 1 ? (
-              <>
-                <ExtraMonsterZone zone={extraMonsterZones[0]} index={0} activePlayer={activePlayer} />
-                <div className="w-20" />
-                <ExtraMonsterZone zone={extraMonsterZones[1]} index={1} activePlayer={activePlayer} />
-              </>
-            ) : (
-              <>
-                <ExtraMonsterZone zone={extraMonsterZones[1]} index={1} activePlayer={activePlayer} />
-                <div className="w-20" />
-                <ExtraMonsterZone zone={extraMonsterZones[0]} index={0} activePlayer={activePlayer} />
-              </>
-            )}
-            <div className="w-20" />
-          </div>
-
-          {/* Right spacer */}
-          <div className="flex flex-col gap-2">
-            <div className="flex gap-2">
+          {/* CENTER: EMZ strip — just one row tall, aligned with monster zones */}
+          <div className="shrink-0 flex justify-center items-start gap-4 py-1 bg-black">
+            {/* Left spacer */}
+            <div className="flex flex-col gap-2">
               <div className="w-20 h-0" />
               <div className="w-20 h-0" />
             </div>
-            <div className="w-20 h-0" />
-          </div>
-        </div>
 
-        {/* BOTTOM: You */}
-        <div className="flex-1 overflow-auto min-h-0 flex flex-col items-center gap-2 p-3">
-          <PlayerZones player={bottomPlayer} />
-          <PlayerInfo player={bottomPlayer} isActive={true} />
-          <div className="flex items-start justify-center gap-3 w-full">
-            <TempHand cards={bottomPlayer.tempHand} playerId={bottomPlayer.id} />
-            <Hand cards={bottomPlayer.hand} playerId={bottomPlayer.id} showFaceUp={true} />
+            {/* Monster row with EMZs at zone 1 and zone 3 (0-indexed) */}
+            <div className="flex gap-2">
+              <div className="w-20" />
+              {activePlayer === 1 ? (
+                <>
+                  <ExtraMonsterZone zone={extraMonsterZones[0]} index={0} activePlayer={activePlayer} />
+                  <div className="w-20" />
+                  <ExtraMonsterZone zone={extraMonsterZones[1]} index={1} activePlayer={activePlayer} />
+                </>
+              ) : (
+                <>
+                  <ExtraMonsterZone zone={extraMonsterZones[1]} index={1} activePlayer={activePlayer} />
+                  <div className="w-20" />
+                  <ExtraMonsterZone zone={extraMonsterZones[0]} index={0} activePlayer={activePlayer} />
+                </>
+              )}
+              <div className="w-20" />
+            </div>
+
+            {/* Right spacer */}
+            <div className="flex flex-col gap-2">
+              <div className="flex gap-2">
+                <div className="w-20 h-0" />
+                <div className="w-20 h-0" />
+              </div>
+              <div className="w-20 h-0" />
+            </div>
+          </div>
+
+          {/* BOTTOM: You */}
+          <div className="flex-1 overflow-auto min-h-0 flex flex-col items-center gap-2 p-3">
+            <PlayerZones player={bottomPlayer} />
+            <PlayerInfo player={bottomPlayer} isActive={true} />
+            <div className="flex items-start justify-center gap-3 w-full">
+              <TempHand cards={bottomPlayer.tempHand} playerId={bottomPlayer.id} />
+              <Hand cards={bottomPlayer.hand} playerId={bottomPlayer.id} showFaceUp={true} />
+            </div>
           </div>
         </div>
 

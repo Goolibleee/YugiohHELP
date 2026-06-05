@@ -1,0 +1,43 @@
+import type { Card } from '../types/game';
+
+export const tokenTemplates: Card[] = [
+  {
+    id: 73915052,
+    name: 'Sheep Token (White)',
+    type: 'Token',
+    race: 'Beast',
+    attribute: 'EARTH',
+    level: 1,
+    atk: 0,
+    def: 0,
+    desc: 'This card can be used as a "Sheep Token". If used for another Token, apply that Token\'s Type/Attribute/Level/ATK/DEF.',
+    imageUrl: 'https://images.ygoprodeck.com/images/cards/73915052.jpg',
+    smallImageUrl: 'https://images.ygoprodeck.com/images/cards_small/73915052.jpg',
+  },
+  {
+    id: 73915053,
+    name: 'Sheep Token (Black)',
+    type: 'Token',
+    race: 'Beast',
+    attribute: 'EARTH',
+    level: 1,
+    atk: 0,
+    def: 0,
+    desc: 'This card can be used as a "Sheep Token". If used for another Token, apply that Token\'s Type/Attribute/Level/ATK/DEF.',
+    imageUrl: 'https://images.ygoprodeck.com/images/cards/73915053.jpg',
+    smallImageUrl: 'https://images.ygoprodeck.com/images/cards_small/73915053.jpg',
+  },
+  {
+    id: 73915054,
+    name: 'Sheep Token (Pink)',
+    type: 'Token',
+    race: 'Beast',
+    attribute: 'EARTH',
+    level: 1,
+    atk: 0,
+    def: 0,
+    desc: 'This card can be used as a "Sheep Token". If used for another Token, apply that Token\'s Type/Attribute/Level/ATK/DEF.',
+    imageUrl: 'https://images.ygoprodeck.com/images/cards/73915054.jpg',
+    smallImageUrl: 'https://images.ygoprodeck.com/images/cards_small/73915054.jpg',
+  },
+];

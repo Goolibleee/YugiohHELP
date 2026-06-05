@@ -1,3 +1,4 @@
+import { useRef, useEffect } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import type { CardInstance } from '../types/game';
 import { useGameStore } from '../store/gameStore';
@@ -19,6 +20,16 @@ export default function Card({ card, playerId, location, index = 0, showFaceUp, 
   const openPileViewer = useGameStore((s) => s.openPileViewer);
 
   const isPile = location === 'deck' || location === 'extraDeck' || location === 'graveyard' || location === 'banished';
+
+  const clickTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (clickTimeoutRef.current) {
+        clearTimeout(clickTimeoutRef.current);
+      }
+    };
+  }, []);
 
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: `${playerId}-${location}-${card.instanceId}`,
@@ -44,19 +55,52 @@ export default function Card({ card, playerId, location, index = 0, showFaceUp, 
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (isPile) {
-      openPileViewer(playerId, location);
-    } else {
-      if (isSelected) {
-        setSelectedCard(null);
-      } else {
-        setSelectedCard({ playerId, location, card });
+    // Piles and monster stacks both need click-timeout double-click detection
+    const isMonsterStack = location === 'monsterZones' && (() => {
+      const state = useGameStore.getState();
+      const player = state.player1.id === playerId ? state.player1 : state.player2;
+      return player.monsterZones[index ?? 0]?.underneath.length > 0;
+    })();
+
+    if (isPile || isMonsterStack) {
+      if (clickTimeoutRef.current) {
+        clearTimeout(clickTimeoutRef.current);
+        clickTimeoutRef.current = null;
+        return;
       }
+      clickTimeoutRef.current = setTimeout(() => {
+        clickTimeoutRef.current = null;
+        if (isPile) {
+          openPileViewer(playerId, location);
+        } else {
+          const state = useGameStore.getState();
+          state.openPileViewer(playerId, 'monsterStack', index);
+        }
+      }, 250);
+      return;
+    }
+
+    if (isSelected) {
+      setSelectedCard(null);
+    } else {
+      setSelectedCard({ playerId, location, card });
     }
   };
 
   const handleDoubleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (clickTimeoutRef.current) {
+      clearTimeout(clickTimeoutRef.current);
+      clickTimeoutRef.current = null;
+    }
+    if (location === 'deck') {
+      const state = useGameStore.getState();
+      state.drawCards(playerId, 1);
+      return;
+    }
+    if (location === 'extraDeck') {
+      return;
+    }
     setDetailCard(card);
   };
 
@@ -100,9 +144,12 @@ export default function Card({ card, playerId, location, index = 0, showFaceUp, 
           draggable={false}
         />
       ) : (
-        <div className="w-full h-full bg-card-back border-2 border-blue-900 rounded-lg flex items-center justify-center">
-          <div className="w-10 h-14 border border-blue-700 rounded opacity-50" />
-        </div>
+        <img
+          src="https://ms.yugipedia.com//thumb/e/e5/Back-EN.png/400px-Back-EN.png"
+          alt="Card Back"
+          className="w-full h-full object-cover"
+          draggable={false}
+        />
       )}
       
       {/* Position indicator for monsters */}
