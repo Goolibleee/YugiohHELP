@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Card, CardInstance, PlayerState, Zone, ExtraMonsterZone } from '../types/game';
 import { shuffle } from '../utils/shuffle';
+import { skyStrikerDeck, skyStrikerExtra, junkSynchronDeck, junkSynchronExtra } from '../data/decklists';
 
 let instanceCounter = 0;
 
@@ -62,6 +63,14 @@ interface GameStore {
   detailCard: CardInstance | null;
   contextMenu: { x: number; y: number; card: CardInstance; playerId: 1 | 2; location: string; index: number | null } | null;
   pileViewer: { playerId: 1 | 2; zone: string; index?: number } | null;
+  diceRoll: number | null;
+
+  screen: 'start' | 'game' | 'deckEditor';
+  deckEditingPlayer: 1 | 2;
+  p1MainDeckNames: string[];
+  p1ExtraDeckNames: string[];
+  p2MainDeckNames: string[];
+  p2ExtraDeckNames: string[];
 
   initializeDecks: (p1Main: CardInstance[], p1Extra: CardInstance[], p2Main: CardInstance[], p2Extra: CardInstance[]) => void;
   drawCards: (playerId: 1 | 2, count: number) => void;
@@ -89,7 +98,11 @@ interface GameStore {
   incrementCounter: (playerId: 1 | 2, zone: string, index: number | null) => void;
   decrementCounter: (playerId: 1 | 2, zone: string, index: number | null) => void;
   rollDice: () => void;
-  diceRoll: number | null;
+
+  setScreen: (screen: 'start' | 'game' | 'deckEditor') => void;
+  setDeckEditingPlayer: (player: 1 | 2) => void;
+  addCardToDeck: (playerId: 1 | 2, name: string, isExtra: boolean) => void;
+  removeCardFromDeck: (playerId: 1 | 2, name: string, isExtra: boolean) => void;
 }
 
 function getPlayer(state: GameStore, id: 1 | 2): PlayerState {
@@ -214,6 +227,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
   contextMenu: null,
   pileViewer: null,
   diceRoll: null,
+  screen: 'start',
+  deckEditingPlayer: 1,
+  p1MainDeckNames: [...skyStrikerDeck],
+  p1ExtraDeckNames: [...skyStrikerExtra],
+  p2MainDeckNames: [...junkSynchronDeck],
+  p2ExtraDeckNames: [...junkSynchronExtra],
 
   initializeDecks: (p1Main, p1Extra, p2Main, p2Extra) => {
     set((state) => {
@@ -577,5 +596,41 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   rollDice: () => {
     set({ diceRoll: Math.floor(Math.random() * 6) + 1 });
+  },
+
+  setScreen: (screen) => set({ screen }),
+  setDeckEditingPlayer: (deckEditingPlayer) => set({ deckEditingPlayer }),
+
+  addCardToDeck: (playerId, name, isExtra) => {
+    set((state) => {
+      if (playerId === 1) {
+        return isExtra
+          ? { p1ExtraDeckNames: [...state.p1ExtraDeckNames, name] }
+          : { p1MainDeckNames: [...state.p1MainDeckNames, name] };
+      }
+      return isExtra
+        ? { p2ExtraDeckNames: [...state.p2ExtraDeckNames, name] }
+        : { p2MainDeckNames: [...state.p2MainDeckNames, name] };
+    });
+  },
+
+  removeCardFromDeck: (playerId, name, isExtra) => {
+    set((state) => {
+      const removeOne = (arr: string[]) => {
+        const idx = arr.indexOf(name);
+        if (idx === -1) return arr;
+        const copy = [...arr];
+        copy.splice(idx, 1);
+        return copy;
+      };
+      if (playerId === 1) {
+        return isExtra
+          ? { p1ExtraDeckNames: removeOne(state.p1ExtraDeckNames) }
+          : { p1MainDeckNames: removeOne(state.p1MainDeckNames) };
+      }
+      return isExtra
+        ? { p2ExtraDeckNames: removeOne(state.p2ExtraDeckNames) }
+        : { p2MainDeckNames: removeOne(state.p2MainDeckNames) };
+    });
   },
 }));

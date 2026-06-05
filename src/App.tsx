@@ -1,63 +1,48 @@
 import { useEffect, useState } from 'react';
 import { useGameStore, cardToInstance } from './store/gameStore';
 import { fetchCardsByNames } from './services/cardApi';
-import { skyStrikerDeck, skyStrikerExtra, junkSynchronDeck, junkSynchronExtra } from './data/decklists';
 import GameBoard from './components/GameBoard';
+import StartScreen from './components/StartScreen';
+import DeckEditor from './components/DeckEditor';
 import './index.css';
 
-let globalInitialized = false;
+let gameInitialized = false;
 
-function AppInitializer({ children }: { children: React.ReactNode }) {
+function GameInitializer() {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const initializeDecks = useGameStore((s) => s.initializeDecks);
+  const p1MainDeckNames = useGameStore((s) => s.p1MainDeckNames);
+  const p1ExtraDeckNames = useGameStore((s) => s.p1ExtraDeckNames);
+  const p2MainDeckNames = useGameStore((s) => s.p2MainDeckNames);
+  const p2ExtraDeckNames = useGameStore((s) => s.p2ExtraDeckNames);
 
   useEffect(() => {
-    if (globalInitialized) return;
-    globalInitialized = true;
+    if (gameInitialized) {
+      setLoaded(true);
+      return;
+    }
+    gameInitialized = true;
 
     async function loadDecks() {
       try {
         const [p1Cards, p2Cards] = await Promise.all([
-          fetchCardsByNames([...skyStrikerDeck, ...skyStrikerExtra]),
-          fetchCardsByNames([...junkSynchronDeck, ...junkSynchronExtra]),
+          fetchCardsByNames([...p1MainDeckNames, ...p1ExtraDeckNames]),
+          fetchCardsByNames([...p2MainDeckNames, ...p2ExtraDeckNames]),
         ]);
 
-        // Build P1 main deck
-        const p1Main: ReturnType<typeof cardToInstance>[] = [];
-        skyStrikerDeck.forEach((name) => {
-          const found = p1Cards.find((c) => c.name === name);
-          if (found) {
-            p1Main.push({ ...cardToInstance(found), instanceId: `p1-${Math.random().toString(36).slice(2)}-${Date.now()}` });
-          }
-        });
+        const buildInstances = (names: string[], prefix: string) => {
+          return names.map((name) => {
+            const found = p1Cards.find((c) => c.name === name) ?? p2Cards.find((c) => c.name === name);
+            if (!found) return null;
+            return { ...cardToInstance(found), instanceId: `${prefix}-${Math.random().toString(36).slice(2)}-${Date.now()}` };
+          }).filter((c): c is NonNullable<typeof c> => c !== null);
+        };
 
-        // Build P1 extra deck
-        const p1Extra: ReturnType<typeof cardToInstance>[] = [];
-        skyStrikerExtra.forEach((name) => {
-          const found = p1Cards.find((c) => c.name === name);
-          if (found) {
-            p1Extra.push({ ...cardToInstance(found), instanceId: `p1x-${Math.random().toString(36).slice(2)}-${Date.now()}` });
-          }
-        });
-
-        // Build P2 main deck
-        const p2Main: ReturnType<typeof cardToInstance>[] = [];
-        junkSynchronDeck.forEach((name) => {
-          const found = p2Cards.find((c) => c.name === name);
-          if (found) {
-            p2Main.push({ ...cardToInstance(found), instanceId: `p2-${Math.random().toString(36).slice(2)}-${Date.now()}` });
-          }
-        });
-
-        // Build P2 extra deck
-        const p2Extra: ReturnType<typeof cardToInstance>[] = [];
-        junkSynchronExtra.forEach((name) => {
-          const found = p2Cards.find((c) => c.name === name);
-          if (found) {
-            p2Extra.push({ ...cardToInstance(found), instanceId: `p2x-${Math.random().toString(36).slice(2)}-${Date.now()}` });
-          }
-        });
+        const p1Main = buildInstances(p1MainDeckNames, 'p1');
+        const p1Extra = buildInstances(p1ExtraDeckNames, 'p1x');
+        const p2Main = buildInstances(p2MainDeckNames, 'p2');
+        const p2Extra = buildInstances(p2ExtraDeckNames, 'p2x');
 
         initializeDecks(p1Main, p1Extra, p2Main, p2Extra);
         setLoaded(true);
@@ -68,7 +53,7 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
     }
 
     loadDecks();
-  }, [initializeDecks]);
+  }, [initializeDecks, p1MainDeckNames, p1ExtraDeckNames, p2MainDeckNames, p2ExtraDeckNames]);
 
   if (error) {
     return (
@@ -92,15 +77,15 @@ function AppInitializer({ children }: { children: React.ReactNode }) {
     );
   }
 
-  return <>{children}</>;
+  return <GameBoard />;
 }
 
 function App() {
-  return (
-    <AppInitializer>
-      <GameBoard />
-    </AppInitializer>
-  );
+  const screen = useGameStore((s) => s.screen);
+
+  if (screen === 'start') return <StartScreen />;
+  if (screen === 'deckEditor') return <DeckEditor />;
+  return <GameInitializer />;
 }
 
 export default App;

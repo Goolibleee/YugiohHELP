@@ -39,3 +39,27 @@ export async function fetchCardsByNames(names: string[]): Promise<Card[]> {
   const results = await Promise.all(uniqueNames.map(name => fetchCardByName(name)));
   return results.filter((c): c is Card => c !== null);
 }
+
+export async function searchCardsByName(query: string): Promise<Card[]> {
+  if (!query.trim()) return [];
+  try {
+    const res = await fetch(`${API_BASE}/cardinfo.php?fname=${encodeURIComponent(query)}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.data.slice(0, 20).map((cardData: any) => ({
+      id: cardData.id,
+      name: cardData.name,
+      type: cardData.type,
+      race: cardData.race,
+      attribute: cardData.attribute,
+      level: cardData.level,
+      atk: cardData.atk,
+      def: cardData.def,
+      desc: cardData.desc,
+      imageUrl: cardData.card_images[0].image_url,
+      smallImageUrl: cardData.card_images[0].image_url_small,
+    }));
+  } catch {
+    return [];
+  }
+}
