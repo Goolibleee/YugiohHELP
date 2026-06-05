@@ -63,3 +63,38 @@ export async function searchCardsByName(query: string): Promise<Card[]> {
     return [];
   }
 }
+
+export async function fetchArchetypes(): Promise<string[]> {
+  try {
+    const res = await fetch(`${API_BASE}/archetypes.php`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.map((a: any) => a.archetype_name as string);
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchCardsByArchetype(archetype: string): Promise<Card[]> {
+  if (!archetype.trim()) return [];
+  try {
+    const res = await fetch(`${API_BASE}/cardinfo.php?archetype=${encodeURIComponent(archetype)}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.data.map((cardData: any) => ({
+      id: cardData.id,
+      name: cardData.name,
+      type: cardData.type,
+      race: cardData.race,
+      attribute: cardData.attribute,
+      level: cardData.level,
+      atk: cardData.atk,
+      def: cardData.def,
+      desc: cardData.desc,
+      imageUrl: cardData.card_images[0].image_url,
+      smallImageUrl: cardData.card_images[0].image_url_small,
+    }));
+  } catch {
+    return [];
+  }
+}

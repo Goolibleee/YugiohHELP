@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useGameStore } from '../store/gameStore';
-import { searchCardsByName, fetchCardByName } from '../services/cardApi';
+import { searchCardsByName, fetchCardByName, fetchArchetypes, fetchCardsByArchetype } from '../services/cardApi';
 import type { Card } from '../types/game';
 
 export default function DeckEditor() {
@@ -24,6 +24,16 @@ export default function DeckEditor() {
   const [searchPage, setSearchPage] = useState(0);
   const RESULTS_PER_PAGE = 20;
 
+  // Right panel tabs
+  const [rightPanel, setRightPanel] = useState<'search' | 'archetype'>('search');
+
+  // Archetype state
+  const [archetypes, setArchetypes] = useState<string[]>([]);
+  const [selectedArchetype, setSelectedArchetype] = useState('');
+  const [archetypeCards, setArchetypeCards] = useState<Card[]>([]);
+  const [isLoadingArchetype, setIsLoadingArchetype] = useState(false);
+  const [archetypePage, setArchetypePage] = useState(0);
+
   const currentDeckNames = activeTab === 'main' ? mainDeckNames : extraDeckNames;
 
   // Load deck card data
@@ -42,6 +52,15 @@ export default function DeckEditor() {
     loadDeckCards();
   }, [mainDeckNames, extraDeckNames]);
 
+  // Load archetypes list once
+  useEffect(() => {
+    async function loadArchetypes() {
+      const list = await fetchArchetypes();
+      setArchetypes(list);
+    }
+    loadArchetypes();
+  }, []);
+
   const handleSearch = useCallback(async () => {
     if (!searchQuery.trim()) return;
     setIsSearching(true);
@@ -54,6 +73,78 @@ export default function DeckEditor() {
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') handleSearch();
   };
+
+  const handleArchetypeChange = async (archetype: string) => {
+    setSelectedArchetype(archetype);
+    if (!archetype) {
+      setArchetypeCards([]);
+      return;
+    }
+    setIsLoadingArchetype(true);
+    setArchetypePage(0);
+    const cards = await fetchCardsByArchetype(archetype);
+    setArchetypeCards(cards);
+    setIsLoadingArchetype(false);
+  };
+
+  const CardGrid = ({ cards, page, setPage }: { cards: Card[]; page: number; setPage: (p: number) => void }) => (
+    <>
+      <div className="flex flex-wrap gap-3">
+        {cards
+          .slice(page * RESULTS_PER_PAGE, (page + 1) * RESULTS_PER_PAGE)
+          .map((card) => (
+            <div key={card.id} className="flex flex-col items-center gap-1">
+              <div className="w-20 h-28 rounded overflow-hidden">
+                <img
+                  src={card.smallImageUrl}
+                  alt={card.name}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <span className="text-[10px] text-white/60 text-center max-w-20 truncate">
+                {card.name}
+              </span>
+              <div className="flex gap-1">
+                <button
+                  onClick={() => addCardToDeck(deckEditingPlayer, card.name, false)}
+                  className="px-2 py-1 bg-blue-600 text-white text-[10px] font-bold rounded hover:bg-blue-500 active:scale-95 transition-all"
+                >
+                  + Main
+                </button>
+                <button
+                  onClick={() => addCardToDeck(deckEditingPlayer, card.name, true)}
+                  className="px-2 py-1 bg-purple-600 text-white text-[10px] font-bold rounded hover:bg-purple-500 active:scale-95 transition-all"
+                >
+                  + Extra
+                </button>
+              </div>
+            </div>
+          ))}
+      </div>
+
+      {cards.length > RESULTS_PER_PAGE && (
+        <div className="flex items-center justify-center gap-4 mt-4">
+          <button
+            onClick={() => setPage(Math.max(0, page - 1))}
+            disabled={page === 0}
+            className="px-3 py-1 bg-white/10 text-white text-sm rounded hover:bg-white/20 disabled:opacity-30 transition-all"
+          >
+            ← Prev
+          </button>
+          <span className="text-white/60 text-sm">
+            Page {page + 1} of {Math.ceil(cards.length / RESULTS_PER_PAGE)}
+          </span>
+          <button
+            onClick={() => setPage(Math.min(Math.ceil(cards.length / RESULTS_PER_PAGE) - 1, page + 1))}
+            disabled={page >= Math.ceil(cards.length / RESULTS_PER_PAGE) - 1}
+            className="px-3 py-1 bg-white/10 text-white text-sm rounded hover:bg-white/20 disabled:opacity-30 transition-all"
+          >
+            Next →
+          </button>
+        </div>
+      )}
+    </>
+  );
 
   return (
     <div className="h-screen flex flex-col bg-black text-white">
@@ -123,88 +214,88 @@ export default function DeckEditor() {
           </div>
         </div>
 
-        {/* Right: Search */}
+        {/* Right: Search / Archetype */}
         <div className="w-1/2 flex flex-col">
-          {/* Search bar */}
-          <div className="p-4 border-b border-white/10 flex gap-2">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Search for cards..."
-              className="flex-1 px-4 py-2 bg-white/10 rounded-lg text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-accent"
-            />
+          {/* Right panel tabs */}
+          <div className="flex border-b border-white/10">
             <button
-              onClick={handleSearch}
-              disabled={isSearching}
-              className="px-4 py-2 bg-accent text-black font-bold rounded-lg hover:bg-accent/90 active:scale-95 transition-all disabled:opacity-50"
+              onClick={() => setRightPanel('search')}
+              className={`flex-1 py-2 text-sm font-bold ${rightPanel === 'search' ? 'bg-white/10 text-accent' : 'text-white/50'}`}
             >
-              {isSearching ? '...' : 'Search'}
+              Card Search
+            </button>
+            <button
+              onClick={() => setRightPanel('archetype')}
+              className={`flex-1 py-2 text-sm font-bold ${rightPanel === 'archetype' ? 'bg-white/10 text-accent' : 'text-white/50'}`}
+            >
+              Archetype
             </button>
           </div>
 
-          {/* Search results */}
-          <div className="flex-1 overflow-auto p-4">
-            {searchResults.length === 0 && !isSearching && searchQuery && (
-              <p className="text-white/40 text-center py-8">No results found</p>
-            )}
-            <div className="flex flex-wrap gap-3">
-              {searchResults
-                .slice(searchPage * RESULTS_PER_PAGE, (searchPage + 1) * RESULTS_PER_PAGE)
-                .map((card) => (
-                <div key={card.id} className="flex flex-col items-center gap-1">
-                  <div className="w-20 h-28 rounded overflow-hidden">
-                    <img
-                      src={card.smallImageUrl}
-                      alt={card.name}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <span className="text-[10px] text-white/60 text-center max-w-20 truncate">
-                    {card.name}
-                  </span>
-                  <div className="flex gap-1">
-                    <button
-                      onClick={() => addCardToDeck(deckEditingPlayer, card.name, false)}
-                      className="px-2 py-1 bg-blue-600 text-white text-[10px] font-bold rounded hover:bg-blue-500 active:scale-95 transition-all"
-                    >
-                      + Main
-                    </button>
-                    <button
-                      onClick={() => addCardToDeck(deckEditingPlayer, card.name, true)}
-                      className="px-2 py-1 bg-purple-600 text-white text-[10px] font-bold rounded hover:bg-purple-500 active:scale-95 transition-all"
-                    >
-                      + Extra
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Pagination */}
-            {searchResults.length > RESULTS_PER_PAGE && (
-              <div className="flex items-center justify-center gap-4 mt-4">
+          {rightPanel === 'search' && (
+            <>
+              {/* Search bar */}
+              <div className="p-4 border-b border-white/10 flex gap-2">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  placeholder="Search for cards..."
+                  className="flex-1 px-4 py-2 bg-white/10 rounded-lg text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-accent"
+                />
                 <button
-                  onClick={() => setSearchPage((p) => Math.max(0, p - 1))}
-                  disabled={searchPage === 0}
-                  className="px-3 py-1 bg-white/10 text-white text-sm rounded hover:bg-white/20 disabled:opacity-30 transition-all"
+                  onClick={handleSearch}
+                  disabled={isSearching}
+                  className="px-4 py-2 bg-accent text-black font-bold rounded-lg hover:bg-accent/90 active:scale-95 transition-all disabled:opacity-50"
                 >
-                  ← Prev
-                </button>
-                <span className="text-white/60 text-sm">
-                  Page {searchPage + 1} of {Math.ceil(searchResults.length / RESULTS_PER_PAGE)}
-                </span>
-                <button
-                  onClick={() => setSearchPage((p) => Math.min(Math.ceil(searchResults.length / RESULTS_PER_PAGE) - 1, p + 1))}
-                  disabled={searchPage >= Math.ceil(searchResults.length / RESULTS_PER_PAGE) - 1}
-                  className="px-3 py-1 bg-white/10 text-white text-sm rounded hover:bg-white/20 disabled:opacity-30 transition-all"
-                >
-                  Next →
+                  {isSearching ? '...' : 'Search'}
                 </button>
               </div>
-            )}
-          </div>
+
+              {/* Search results */}
+              <div className="flex-1 overflow-auto p-4">
+                {searchResults.length === 0 && !isSearching && searchQuery && (
+                  <p className="text-white/40 text-center py-8">No results found</p>
+                )}
+                <CardGrid cards={searchResults} page={searchPage} setPage={setSearchPage} />
+              </div>
+            </>
+          )}
+
+          {rightPanel === 'archetype' && (
+            <>
+              {/* Archetype selector */}
+              <div className="p-4 border-b border-white/10">
+                <select
+                  value={selectedArchetype}
+                  onChange={(e) => handleArchetypeChange(e.target.value)}
+                  className="w-full px-4 py-2 bg-white/10 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-accent appearance-none cursor-pointer"
+                  style={{ backgroundImage: 'none' }}
+                >
+                  <option value="" className="bg-gray-800">Select an archetype...</option>
+                  {archetypes.map((a) => (
+                    <option key={a} value={a} className="bg-gray-800">{a}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Archetype results */}
+              <div className="flex-1 overflow-auto p-4">
+                {isLoadingArchetype && (
+                  <div className="flex items-center justify-center py-8">
+                    <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin" />
+                  </div>
+                )}
+                {!isLoadingArchetype && selectedArchetype && archetypeCards.length === 0 && (
+                  <p className="text-white/40 text-center py-8">No cards found for this archetype</p>
+                )}
+                {!isLoadingArchetype && archetypeCards.length > 0 && (
+                  <CardGrid cards={archetypeCards} page={archetypePage} setPage={setArchetypePage} />
+                )}
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>
