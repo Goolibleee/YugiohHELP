@@ -1,6 +1,7 @@
 import { useDroppable } from '@dnd-kit/core';
 import type { ExtraMonsterZone as EMZType } from '../types/game';
 import CardComponent from './Card';
+import { useGameStore } from '../store/gameStore';
 
 interface ExtraMonsterZoneProps {
   zone: EMZType;
@@ -21,9 +22,16 @@ export default function ExtraMonsterZone({ zone, index, activePlayer }: ExtraMon
   const isControlledByActivePlayer = zone.controllerPlayerId === activePlayer;
   const rotationClass = isControlledByActivePlayer || !zone.controllerPlayerId ? '' : 'rotate-180';
 
+  const handleClick = () => {
+    if (zone.underneath.length > 0) {
+      useGameStore.getState().openPileViewer(zone.controllerPlayerId ?? activePlayer, 'emzStack', index);
+    }
+  };
+
   return (
     <div
       ref={setNodeRef}
+      onClick={handleClick}
       className={`
         relative w-20 h-28 rounded-lg border-2 transition-all duration-150
         flex items-center justify-center overflow-hidden

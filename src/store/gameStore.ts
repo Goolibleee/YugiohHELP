@@ -31,8 +31,8 @@ function createEmptyZones(type: 'monster' | 'spellTrap', count: number): Zone[] 
 
 function createEmptyEMZs(): ExtraMonsterZone[] {
   return [
-    { id: 'emz-0', card: null, controllerPlayerId: null },
-    { id: 'emz-1', card: null, controllerPlayerId: null },
+    { id: 'emz-0', card: null, controllerPlayerId: null, underneath: [] },
+    { id: 'emz-1', card: null, controllerPlayerId: null, underneath: [] },
   ];
 }
 
@@ -235,10 +235,25 @@ export const useGameStore = create<GameStore>((set, get) => ({
   p2ExtraDeckNames: [...junkSynchronExtra],
 
   initializeDecks: (p1Main, p1Extra, p2Main, p2Extra) => {
-    set((state) => {
-      const p1 = { ...state.player1, deck: shuffle(p1Main), extraDeck: p1Extra };
-      const p2 = { ...state.player2, deck: shuffle(p2Main), extraDeck: p2Extra };
-      return { player1: p1, player2: p2, extraMonsterZones: createEmptyEMZs() };
+    set(() => {
+      const p1 = createPlayerState(1, 'Player 1');
+      const p2 = createPlayerState(2, 'Player 2');
+      p1.deck = shuffle(p1Main);
+      p1.extraDeck = p1Extra;
+      p2.deck = shuffle(p2Main);
+      p2.extraDeck = p2Extra;
+      return {
+        player1: p1,
+        player2: p2,
+        extraMonsterZones: createEmptyEMZs(),
+        selectedCard: null,
+        detailCard: null,
+        contextMenu: null,
+        pileViewer: null,
+        diceRoll: null,
+        activePlayer: 1,
+        turnCount: 1,
+      };
     });
     get().drawCards(1, 5);
     get().drawCards(2, 5);
@@ -311,9 +326,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
       let newState: Partial<GameStore> = {};
 
       if (fromZone === 'extraMonsterZone') {
-        newState.extraMonsterZones = state.extraMonsterZones.map((emz, i) =>
-          i === (fromIndex ?? 0) ? { ...emz, card: null, controllerPlayerId: null } : emz
-        );
+        newState.extraMonsterZones = state.extraMonsterZones.map((emz, i) => {
+          if (i !== (fromIndex ?? 0)) return emz;
+          if (emz.underneath.length > 0) {
+            const newUnderneath = [...emz.underneath];
+            const newTop = newUnderneath.pop()!;
+            return { ...emz, card: newTop, underneath: newUnderneath };
+          }
+          return { ...emz, card: null, controllerPlayerId: null, underneath: [] };
+        });
       } else {
         const source = getPlayer(state, fromPlayer);
         const newSource = removeCardFromZone(source, fromZone, fromIndex);
@@ -322,12 +343,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
       if (toZone === 'extraMonsterZone') {
         const emzIndex = toIndex ?? 0;
-        const currentEmz = (newState.extraMonsterZones ?? state.extraMonsterZones)[emzIndex];
-        if (currentEmz?.card) return state;
 
-        const newEmzs = (newState.extraMonsterZones ?? [...state.extraMonsterZones]).map((emz, i) =>
-          i === emzIndex ? { ...emz, card: cardToMove, controllerPlayerId: fromPlayer } : emz
-        );
+        const newEmzs = (newState.extraMonsterZones ?? [...state.extraMonsterZones]).map((emz, i) => {
+          if (i !== emzIndex) return emz;
+          if (emz.card) {
+            return { ...emz, card: cardToMove, underneath: [...emz.underneath, emz.card] };
+          }
+          return { ...emz, card: cardToMove, controllerPlayerId: fromPlayer, underneath: [] };
+        });
         newState.extraMonsterZones = newEmzs;
       } else {
         // Block spell/trap zones if already occupied
@@ -424,6 +447,40 @@ export const useGameStore = create<GameStore>((set, get) => ({
   moveToTempHand: (playerId: 1 | 2, zone: string, cardInstanceId: string) => {
     set((state) => {
       const player = getPlayer(state, playerId);
+
+      // Handle extra monster zone separately
+      if (zone === 'extraMonsterZone') {
+        for (let i = 0; i < state.extraMonsterZones.length; i++) {
+          const emz = state.extraMonsterZones[i];
+          // Check top card
+          if (emz.card?.instanceId === cardInstanceId) {
+            const newPlayer = { ...player, tempHand: [...player.tempHand, { ...emz.card, isFaceUp: true }] };
+            const newEmzs = state.extraMonsterZones.map((z, idx) => {
+              if (idx !== i) return z;
+              if (z.underneath.length > 0) {
+                const newUnderneath = [...z.underneath];
+                const newTop = newUnderneath.pop()!;
+                return { ...z, card: newTop, underneath: newUnderneath };
+              }
+              return { ...z, card: null, controllerPlayerId: null, underneath: [] };
+            });
+            return { ...setPlayer(state, playerId, newPlayer), extraMonsterZones: newEmzs };
+          }
+          // Check underneath
+          const uIdx = emz.underneath.findIndex((c) => c.instanceId === cardInstanceId);
+          if (uIdx !== -1) {
+            const card = emz.underneath[uIdx];
+            const newEmz = { ...emz, underneath: emz.underneath.filter((c) => c.instanceId !== cardInstanceId) };
+            const newPlayer = { ...player, tempHand: [...player.tempHand, { ...card, isFaceUp: true }] };
+            return {
+              ...setPlayer(state, playerId, newPlayer),
+              extraMonsterZones: state.extraMonsterZones.map((z, idx) => idx === i ? newEmz : z),
+            };
+          }
+        }
+        return state;
+      }
+
       const arr = getZoneArray(player, zone);
       if (!arr) return state;
 
@@ -449,7 +506,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }
 
       // Also search underneath for monster zones
-      if (zone === 'monsterZones' && cardIndex === -1) {
+      if (cardIndex === -1 && zone === 'monsterZones') {
         for (let i = 0; i < arr.length; i++) {
           const z = arr[i] as Zone;
           const uIdx = z.underneath.findIndex((c) => c.instanceId === cardInstanceId);
@@ -491,9 +548,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
         const newController = { ...controllerPlayer, graveyard: [...controllerPlayer.graveyard, emz.card] };
         return {
           ...setPlayer(state, controller, newController),
-          extraMonsterZones: state.extraMonsterZones.map((z, i) =>
-            i === emzIndex ? { ...z, card: null, controllerPlayerId: null } : z
-          ),
+          extraMonsterZones: state.extraMonsterZones.map((z, i) => {
+            if (i !== emzIndex) return z;
+            if (z.underneath.length > 0) {
+              const newUnderneath = [...z.underneath];
+              const newTop = newUnderneath.pop()!;
+              return { ...z, card: newTop, underneath: newUnderneath };
+            }
+            return { ...z, card: null, controllerPlayerId: null, underneath: [] };
+          }),
         };
       }
 

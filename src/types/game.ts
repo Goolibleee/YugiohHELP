@@ -44,6 +44,7 @@ export interface ExtraMonsterZone {
   id: string;
   card: CardInstance | null;
   controllerPlayerId: 1 | 2 | null;
+  underneath: CardInstance[];
 }
 
 export interface PlayerState {

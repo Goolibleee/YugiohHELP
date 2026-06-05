@@ -108,6 +108,7 @@ export default function Zone({ id, type, playerId, index, card, label, count, fo
       zone: type,
       index,
     },
+    disabled: hasSubZones && !card,
   });
 
   const openPileViewer = useGameStore((s) => s.openPileViewer);

@@ -117,6 +117,13 @@ export default function PileViewer() {
       title = 'Monster Stack';
       break;
     }
+    case 'emzStack': {
+      const emz = useGameStore.getState().extraMonsterZones[pileViewer.index ?? 0];
+      if (!emz?.card) return null;
+      cards = [emz.card, ...emz.underneath];
+      title = 'EMZ Stack';
+      break;
+    }
     default:
       return null;
   }
@@ -152,6 +159,8 @@ export default function PileViewer() {
                   onMoveToTempHand={() => {
                     if (pileViewer.zone === 'monsterStack') {
                       moveToTempHand(pileViewer.playerId, 'monsterZones', card.instanceId);
+                    } else if (pileViewer.zone === 'emzStack') {
+                      moveToTempHand(pileViewer.playerId, 'extraMonsterZone', card.instanceId);
                     } else {
                       moveToTempHand(pileViewer.playerId, pileViewer.zone, card.instanceId);
                     }

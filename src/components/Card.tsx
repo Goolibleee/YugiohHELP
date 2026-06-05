@@ -55,14 +55,15 @@ export default function Card({ card, playerId, location, index = 0, showFaceUp, 
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    // Piles and monster stacks both need click-timeout double-click detection
+    // Check for stacks that need click-timeout double-click detection
+    const state = useGameStore.getState();
     const isMonsterStack = location === 'monsterZones' && (() => {
-      const state = useGameStore.getState();
       const player = state.player1.id === playerId ? state.player1 : state.player2;
       return player.monsterZones[index ?? 0]?.underneath.length > 0;
     })();
+    const isEmzStack = location === 'extraMonsterZone' && state.extraMonsterZones[index ?? 0]?.underneath.length > 0;
 
-    if (isPile || isMonsterStack) {
+    if (isPile || isMonsterStack || isEmzStack) {
       if (clickTimeoutRef.current) {
         clearTimeout(clickTimeoutRef.current);
         clickTimeoutRef.current = null;
@@ -72,9 +73,10 @@ export default function Card({ card, playerId, location, index = 0, showFaceUp, 
         clickTimeoutRef.current = null;
         if (isPile) {
           openPileViewer(playerId, location);
-        } else {
-          const state = useGameStore.getState();
+        } else if (isMonsterStack) {
           state.openPileViewer(playerId, 'monsterStack', index);
+        } else if (isEmzStack) {
+          state.openPileViewer(playerId, 'emzStack', index);
         }
       }, 250);
       return;

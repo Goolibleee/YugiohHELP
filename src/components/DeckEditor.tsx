@@ -21,6 +21,8 @@ export default function DeckEditor() {
   const [isSearching, setIsSearching] = useState(false);
   const [deckCards, setDeckCards] = useState<Map<string, Card>>(new Map());
   const [activeTab, setActiveTab] = useState<'main' | 'extra'>('main');
+  const [searchPage, setSearchPage] = useState(0);
+  const RESULTS_PER_PAGE = 20;
 
   const currentDeckNames = activeTab === 'main' ? mainDeckNames : extraDeckNames;
 
@@ -43,6 +45,7 @@ export default function DeckEditor() {
   const handleSearch = useCallback(async () => {
     if (!searchQuery.trim()) return;
     setIsSearching(true);
+    setSearchPage(0);
     const results = await searchCardsByName(searchQuery);
     setSearchResults(results);
     setIsSearching(false);
@@ -147,7 +150,9 @@ export default function DeckEditor() {
               <p className="text-white/40 text-center py-8">No results found</p>
             )}
             <div className="flex flex-wrap gap-3">
-              {searchResults.map((card) => (
+              {searchResults
+                .slice(searchPage * RESULTS_PER_PAGE, (searchPage + 1) * RESULTS_PER_PAGE)
+                .map((card) => (
                 <div key={card.id} className="flex flex-col items-center gap-1">
                   <div className="w-20 h-28 rounded overflow-hidden">
                     <img
@@ -176,6 +181,29 @@ export default function DeckEditor() {
                 </div>
               ))}
             </div>
+
+            {/* Pagination */}
+            {searchResults.length > RESULTS_PER_PAGE && (
+              <div className="flex items-center justify-center gap-4 mt-4">
+                <button
+                  onClick={() => setSearchPage((p) => Math.max(0, p - 1))}
+                  disabled={searchPage === 0}
+                  className="px-3 py-1 bg-white/10 text-white text-sm rounded hover:bg-white/20 disabled:opacity-30 transition-all"
+                >
+                  ← Prev
+                </button>
+                <span className="text-white/60 text-sm">
+                  Page {searchPage + 1} of {Math.ceil(searchResults.length / RESULTS_PER_PAGE)}
+                </span>
+                <button
+                  onClick={() => setSearchPage((p) => Math.min(Math.ceil(searchResults.length / RESULTS_PER_PAGE) - 1, p + 1))}
+                  disabled={searchPage >= Math.ceil(searchResults.length / RESULTS_PER_PAGE) - 1}
+                  className="px-3 py-1 bg-white/10 text-white text-sm rounded hover:bg-white/20 disabled:opacity-30 transition-all"
+                >
+                  Next →
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

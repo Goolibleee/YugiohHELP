@@ -46,7 +46,7 @@ export async function searchCardsByName(query: string): Promise<Card[]> {
     const res = await fetch(`${API_BASE}/cardinfo.php?fname=${encodeURIComponent(query)}`);
     if (!res.ok) return [];
     const data = await res.json();
-    return data.data.slice(0, 20).map((cardData: any) => ({
+    return data.data.map((cardData: any) => ({
       id: cardData.id,
       name: cardData.name,
       type: cardData.type,

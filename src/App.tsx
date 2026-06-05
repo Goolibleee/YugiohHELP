@@ -6,8 +6,6 @@ import StartScreen from './components/StartScreen';
 import DeckEditor from './components/DeckEditor';
 import './index.css';
 
-let gameInitialized = false;
-
 function GameInitializer() {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -18,12 +16,6 @@ function GameInitializer() {
   const p2ExtraDeckNames = useGameStore((s) => s.p2ExtraDeckNames);
 
   useEffect(() => {
-    if (gameInitialized) {
-      setLoaded(true);
-      return;
-    }
-    gameInitialized = true;
-
     async function loadDecks() {
       try {
         const [p1Cards, p2Cards] = await Promise.all([
