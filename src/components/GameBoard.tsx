@@ -13,22 +13,23 @@ import PileViewer from './PileViewer';
 import ExtraMonsterZone from './ExtraMonsterZone';
 import CardComponent from './Card';
 
-function PlayerInfo({ player, isActive }: { player: PlayerState; isActive: boolean }) {
+function PlayerInfo({ player, isActive, isOpponent }: { player: PlayerState; isActive: boolean; isOpponent?: boolean }) {
+  const textRot = isOpponent ? 'rotate-180' : '';
   return (
     <div className="flex items-center justify-between w-full px-4">
       <div className="flex items-center gap-3">
         <div className={`w-3 h-3 rounded-full ${isActive ? 'bg-accent animate-pulse' : 'bg-white/20'}`} />
-        <span className="font-bold text-white">{player.name}</span>
+        <span className={`font-bold text-white ${textRot}`}>{player.name}</span>
       </div>
       <div className="flex items-center gap-4 text-sm">
-        <span className="text-accent font-mono font-bold text-lg">{player.lifePoints}</span>
-        <span className="text-white/50">LP</span>
+        <span className={`text-accent font-mono font-bold text-lg ${textRot}`}>{player.lifePoints}</span>
+        <span className={`text-white/50 ${textRot}`}>LP</span>
       </div>
     </div>
   );
 }
 
-function PlayerZones({ player }: { player: PlayerState }) {
+function PlayerZones({ player, isOpponent }: { player: PlayerState; isOpponent?: boolean }) {
   const gyTop = player.graveyard.length > 0 ? player.graveyard[player.graveyard.length - 1] : null;
   const banishedTop = player.banished.length > 0 ? player.banished[player.banished.length - 1] : null;
   const deckTop = player.deck.length > 0 ? player.deck[0] : null;
@@ -45,6 +46,7 @@ function PlayerZones({ player }: { player: PlayerState }) {
           index={0}
           card={player.fieldZone.card}
           label="Field"
+          isOpponent={isOpponent}
         />
         <Zone
           id={`${player.id}-extra`}
@@ -55,6 +57,7 @@ function PlayerZones({ player }: { player: PlayerState }) {
           label="Extra"
           count={player.extraDeck.length}
           forceFaceDown
+          isOpponent={isOpponent}
         />
       </div>
 
@@ -62,12 +65,12 @@ function PlayerZones({ player }: { player: PlayerState }) {
       <div className="flex flex-col gap-2">
         <div className="flex gap-2">
           {player.spellTrapZones.map((zone, i) => (
-            <Zone key={zone.id} id={`${player.id}-spell-${i}`} type="spellTrapZones" playerId={player.id} index={i} card={zone.card} />
+            <Zone key={zone.id} id={`${player.id}-spell-${i}`} type="spellTrapZones" playerId={player.id} index={i} card={zone.card} isOpponent={isOpponent} />
           ))}
         </div>
         <div className="flex gap-2">
           {player.monsterZones.map((zone, i) => (
-            <Zone key={zone.id} id={`${player.id}-monster-${i}`} type="monsterZones" playerId={player.id} index={i} card={zone.card} />
+            <Zone key={zone.id} id={`${player.id}-monster-${i}`} type="monsterZones" playerId={player.id} index={i} card={zone.card} isOpponent={isOpponent} />
           ))}
         </div>
       </div>
@@ -75,10 +78,10 @@ function PlayerZones({ player }: { player: PlayerState }) {
       {/* Right Column */}
       <div className="flex flex-col gap-2">
         <div className="flex gap-2">
-          <Zone id={`${player.id}-gy`} type="graveyard" playerId={player.id} index={0} card={gyTop} label="GY" count={player.graveyard.length} />
-          <Zone id={`${player.id}-banished`} type="banished" playerId={player.id} index={0} card={banishedTop} label="Banished" count={player.banished.length} />
+          <Zone id={`${player.id}-gy`} type="graveyard" playerId={player.id} index={0} card={gyTop} label="GY" count={player.graveyard.length} isOpponent={isOpponent} />
+          <Zone id={`${player.id}-banished`} type="banished" playerId={player.id} index={0} card={banishedTop} label="Banished" count={player.banished.length} isOpponent={isOpponent} />
         </div>
-        <Zone id={`${player.id}-deck`} type="deck" playerId={player.id} index={0} card={deckTop} label="Deck" count={player.deck.length} forceFaceDown />
+        <Zone id={`${player.id}-deck`} type="deck" playerId={player.id} index={0} card={deckTop} label="Deck" count={player.deck.length} forceFaceDown isOpponent={isOpponent} />
       </div>
     </div>
   );
@@ -124,19 +127,52 @@ export default function GameBoard() {
         {/* TOP: Opponent (rotated 180°) */}
         <div className="flex-1 overflow-auto min-h-0 rotate-180 flex flex-col items-center gap-2 p-3">
           {/* PlayerZones FIRST so it appears near the center (bottom of visible area) after rotation */}
-          <PlayerZones player={topPlayer} />
-          <PlayerInfo player={topPlayer} isActive={false} />
+          <div className="translate-x-20">
+            <PlayerZones player={topPlayer} isOpponent={true} />
+          </div>
+          <PlayerInfo player={topPlayer} isActive={false} isOpponent={true} />
           {/* Hand LAST so it appears at the top edge (furthest from player) after rotation */}
           <div className="flex items-start justify-center gap-3 w-full">
-            <Hand cards={topPlayer.hand} playerId={topPlayer.id} showFaceUp={false} />
-            <TempHand cards={topPlayer.tempHand} playerId={topPlayer.id} />
+            <Hand cards={topPlayer.hand} playerId={topPlayer.id} showFaceUp={false} isOpponent={true} />
+            <TempHand cards={topPlayer.tempHand} playerId={topPlayer.id} isOpponent={true} />
           </div>
         </div>
 
-        {/* CENTER: Just EMZs — thin strip between monster rows */}
-        <div className="shrink-0 flex justify-center gap-2 py-1 bg-black">
-          <ExtraMonsterZone zone={extraMonsterZones[0]} index={0} activePlayer={activePlayer} />
-          <ExtraMonsterZone zone={extraMonsterZones[1]} index={1} activePlayer={activePlayer} />
+        {/* CENTER: EMZ strip — just one row tall, aligned with monster zones */}
+        <div className="shrink-0 flex justify-center items-start gap-4 py-1 bg-black">
+          {/* Left spacer */}
+          <div className="flex flex-col gap-2">
+            <div className="w-20 h-0" />
+            <div className="w-20 h-0" />
+          </div>
+
+          {/* Monster row with EMZs at zone 1 and zone 3 (0-indexed) */}
+          <div className="flex gap-2">
+            <div className="w-20" />
+            {activePlayer === 1 ? (
+              <>
+                <ExtraMonsterZone zone={extraMonsterZones[0]} index={0} activePlayer={activePlayer} />
+                <div className="w-20" />
+                <ExtraMonsterZone zone={extraMonsterZones[1]} index={1} activePlayer={activePlayer} />
+              </>
+            ) : (
+              <>
+                <ExtraMonsterZone zone={extraMonsterZones[1]} index={1} activePlayer={activePlayer} />
+                <div className="w-20" />
+                <ExtraMonsterZone zone={extraMonsterZones[0]} index={0} activePlayer={activePlayer} />
+              </>
+            )}
+            <div className="w-20" />
+          </div>
+
+          {/* Right spacer */}
+          <div className="flex flex-col gap-2">
+            <div className="flex gap-2">
+              <div className="w-20 h-0" />
+              <div className="w-20 h-0" />
+            </div>
+            <div className="w-20 h-0" />
+          </div>
         </div>
 
         {/* BOTTOM: You */}

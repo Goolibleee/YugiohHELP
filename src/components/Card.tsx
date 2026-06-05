@@ -9,9 +9,10 @@ interface CardProps {
   index?: number;
   showFaceUp: boolean;
   size?: 'small' | 'medium' | 'large';
+  isOpponent?: boolean;
 }
 
-export default function Card({ card, playerId, location, index = 0, showFaceUp, size = 'medium' }: CardProps) {
+export default function Card({ card, playerId, location, index = 0, showFaceUp, size = 'medium', isOpponent }: CardProps) {
   const setDetailCard = useGameStore((s) => s.setDetailCard);
   const setSelectedCard = useGameStore((s) => s.setSelectedCard);
   const selectedCard = useGameStore((s) => s.selectedCard);
@@ -106,7 +107,7 @@ export default function Card({ card, playerId, location, index = 0, showFaceUp, 
       
       {/* Position indicator for monsters */}
       {!card.isAttack && showFaceUp && card.type?.includes('Monster') && (
-        <div className="absolute bottom-0 left-0 right-0 bg-black/70 text-white text-[8px] py-0.5 text-center">
+        <div className={`absolute bottom-0 left-0 right-0 bg-black/70 text-white text-[8px] py-0.5 text-center ${isOpponent ? 'rotate-180' : ''}`}>
           DEF
         </div>
       )}

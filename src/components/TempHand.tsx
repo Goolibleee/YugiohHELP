@@ -5,9 +5,10 @@ import CardComponent from './Card';
 interface TempHandProps {
   cards: CardInstance[];
   playerId: 1 | 2;
+  isOpponent?: boolean;
 }
 
-export default function TempHand({ cards, playerId }: TempHandProps) {
+export default function TempHand({ cards, playerId, isOpponent }: TempHandProps) {
   const { isOver, setNodeRef } = useDroppable({
     id: `${playerId}-tempHand`,
     data: {
@@ -25,7 +26,7 @@ export default function TempHand({ cards, playerId }: TempHandProps) {
       }`}
     >
       {cards.length === 0 && (
-        <span className="text-accent/50 text-sm font-medium">Search Results</span>
+        <span className={`text-accent/50 text-sm font-medium ${isOpponent ? 'rotate-180' : ''}`}>Search Results</span>
       )}
       {cards.map((card, index) => (
         <CardComponent
@@ -36,6 +37,7 @@ export default function TempHand({ cards, playerId }: TempHandProps) {
           index={index}
           showFaceUp={true}
           size="medium"
+          isOpponent={isOpponent}
         />
       ))}
     </div>

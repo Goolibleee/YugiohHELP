@@ -6,9 +6,10 @@ interface HandProps {
   cards: CardInstance[];
   playerId: 1 | 2;
   showFaceUp: boolean;
+  isOpponent?: boolean;
 }
 
-export default function Hand({ cards, playerId, showFaceUp }: HandProps) {
+export default function Hand({ cards, playerId, showFaceUp, isOpponent }: HandProps) {
   const { isOver, setNodeRef } = useDroppable({
     id: `${playerId}-hand`,
     data: {
@@ -26,7 +27,7 @@ export default function Hand({ cards, playerId, showFaceUp }: HandProps) {
       }`}
     >
       {cards.length === 0 && (
-        <span className="text-white/30 text-sm">No cards in hand</span>
+        <span className={`text-white/30 text-sm ${isOpponent ? 'rotate-180' : ''}`}>No cards in hand</span>
       )}
       {cards.map((card, index) => (
         <CardComponent
@@ -37,6 +38,7 @@ export default function Hand({ cards, playerId, showFaceUp }: HandProps) {
           index={index}
           showFaceUp={showFaceUp}
           size="medium"
+          isOpponent={isOpponent}
         />
       ))}
     </div>

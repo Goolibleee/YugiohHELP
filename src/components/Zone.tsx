@@ -12,9 +12,10 @@ interface ZoneProps {
   label?: string;
   count?: number;
   forceFaceDown?: boolean;
+  isOpponent?: boolean;
 }
 
-export default function Zone({ id, type, playerId, index, card, label, count, forceFaceDown }: ZoneProps) {
+export default function Zone({ id, type, playerId, index, card, label, count, forceFaceDown, isOpponent }: ZoneProps) {
   const { isOver, setNodeRef } = useDroppable({
     id,
     data: {
@@ -34,6 +35,7 @@ export default function Zone({ id, type, playerId, index, card, label, count, fo
   };
 
   const isMonsterInDefense = type === 'monsterZones' && card && !card.isAttack;
+  const textRot = isOpponent ? 'rotate-180' : '';
 
   return (
     <div
@@ -50,7 +52,7 @@ export default function Zone({ id, type, playerId, index, card, label, count, fo
     >
       {/* Empty state */}
       {!card && (
-        <span className="text-[10px] text-white/40 font-medium text-center leading-tight px-1 whitespace-pre-line pointer-events-none">
+        <span className={`text-[10px] text-white/40 font-medium text-center leading-tight px-1 whitespace-pre-line pointer-events-none ${textRot}`}>
           {label || ''}
         </span>
       )}
@@ -65,13 +67,14 @@ export default function Zone({ id, type, playerId, index, card, label, count, fo
             index={index}
             showFaceUp={!forceFaceDown}
             size="medium"
+            isOpponent={isOpponent}
           />
         </div>
       )}
 
       {/* Count badge for piles */}
       {isPile && count !== undefined && (
-        <div className="absolute -top-1 -right-1 min-w-[20px] h-5 bg-accent text-black text-[10px] font-bold rounded-full flex items-center justify-center px-1 z-10 pointer-events-none">
+        <div className={`absolute -top-1 -right-1 min-w-[20px] h-5 bg-accent text-black text-[10px] font-bold rounded-full flex items-center justify-center px-1 z-10 pointer-events-none ${textRot}`}>
           {count}
         </div>
       )}
