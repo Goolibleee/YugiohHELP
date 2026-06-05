@@ -121,15 +121,16 @@ export default function GameBoard() {
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <div className="h-screen flex flex-col bg-black overflow-hidden">
 
-        {/* TOP: Opponent (rotated 180°) — S/T and Monster rows visible */}
+        {/* TOP: Opponent (rotated 180°) */}
         <div className="flex-1 overflow-auto min-h-0 rotate-180 flex flex-col items-center gap-2 p-3">
-          {/* Hand (at the bottom of their view, so appears near top after rotation) */}
+          {/* PlayerZones FIRST so it appears near the center (bottom of visible area) after rotation */}
+          <PlayerZones player={topPlayer} />
+          <PlayerInfo player={topPlayer} isActive={false} />
+          {/* Hand LAST so it appears at the top edge (furthest from player) after rotation */}
           <div className="flex items-start justify-center gap-3 w-full">
             <Hand cards={topPlayer.hand} playerId={topPlayer.id} showFaceUp={false} />
             <TempHand cards={topPlayer.tempHand} playerId={topPlayer.id} />
           </div>
-          <PlayerInfo player={topPlayer} isActive={false} />
-          <PlayerZones player={topPlayer} />
         </div>
 
         {/* CENTER: Just EMZs — thin strip between monster rows */}
