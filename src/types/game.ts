@@ -37,6 +37,12 @@ export interface Zone {
   card: CardInstance | null;
 }
 
+export interface ExtraMonsterZone {
+  id: string;
+  card: CardInstance | null;
+  controllerPlayerId: 1 | 2 | null;
+}
+
 export interface PlayerState {
   id: 1 | 2;
   name: string;
@@ -57,6 +63,7 @@ export interface GameState {
   player2: PlayerState;
   activePlayer: 1 | 2;
   turnCount: number;
+  extraMonsterZones: ExtraMonsterZone[];
 }
 
 export type Location = {

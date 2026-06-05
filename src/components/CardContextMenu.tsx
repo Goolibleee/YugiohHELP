@@ -17,7 +17,7 @@ export default function CardContextMenu() {
   if (!contextMenu) return null;
 
   const isMonster = contextMenu.card.type?.includes('Monster');
-  const isField = contextMenu.location === 'monsterZones' || contextMenu.location === 'spellTrapZones' || contextMenu.location === 'fieldZone';
+  const isField = contextMenu.location === 'monsterZones' || contextMenu.location === 'spellTrapZones' || contextMenu.location === 'fieldZone' || contextMenu.location === 'extraMonsterZone';
 
   return (
     <div

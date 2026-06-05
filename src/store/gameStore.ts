@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Card, CardInstance, PlayerState, Zone } from '../types/game';
+import type { Card, CardInstance, PlayerState, Zone, ExtraMonsterZone } from '../types/game';
 import { shuffle } from '../utils/shuffle';
 
 let instanceCounter = 0;
@@ -26,6 +26,13 @@ function createEmptyZones(type: 'monster' | 'spellTrap', count: number): Zone[] 
   }));
 }
 
+function createEmptyEMZs(): ExtraMonsterZone[] {
+  return [
+    { id: 'emz-0', card: null, controllerPlayerId: null },
+    { id: 'emz-1', card: null, controllerPlayerId: null },
+  ];
+}
+
 function createPlayerState(id: 1 | 2, name: string): PlayerState {
   return {
     id,
@@ -48,6 +55,7 @@ interface GameStore {
   player2: PlayerState;
   activePlayer: 1 | 2;
   turnCount: number;
+  extraMonsterZones: ExtraMonsterZone[];
   selectedCard: { playerId: 1 | 2; location: string; card: CardInstance } | null;
   detailCard: CardInstance | null;
   contextMenu: { x: number; y: number; card: CardInstance; playerId: 1 | 2; location: string; index: number | null } | null;
@@ -179,6 +187,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   player2: createPlayerState(2, 'Player 2'),
   activePlayer: 1,
   turnCount: 1,
+  extraMonsterZones: createEmptyEMZs(),
   selectedCard: null,
   detailCard: null,
   contextMenu: null,
@@ -188,7 +197,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set((state) => {
       const p1 = { ...state.player1, deck: shuffle(p1Main), extraDeck: p1Extra };
       const p2 = { ...state.player2, deck: shuffle(p2Main), extraDeck: p2Extra };
-      return { player1: p1, player2: p2 };
+      return { player1: p1, player2: p2, extraMonsterZones: createEmptyEMZs() };
     });
     get().drawCards(1, 5);
     get().drawCards(2, 5);
@@ -213,45 +222,75 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   moveCard: (fromPlayer, fromZone, fromIndex, toPlayer, toZone, toIndex) => {
     set((state) => {
-      const source = getPlayer(state, fromPlayer);
-      const { card } = getCardFromZone(source, fromZone, fromIndex);
-      if (!card) return state;
+      let cardToMove: CardInstance | null = null;
 
-      let newSource = removeCardFromZone(source, fromZone, fromIndex);
-      
-      // If moving to a different player or zone
-      let newDest = getPlayer(state, toPlayer);
-      if (fromPlayer === toPlayer) {
-        newDest = newSource;
+      if (fromZone === 'extraMonsterZone') {
+        const emz = state.extraMonsterZones[fromIndex ?? 0];
+        if (!emz?.card) return state;
+        cardToMove = emz.card;
+      } else {
+        const source = getPlayer(state, fromPlayer);
+        const { card } = getCardFromZone(source, fromZone, fromIndex);
+        if (!card) return state;
+        cardToMove = card;
       }
-      
-      // Flip face up when leaving deck or extra deck
-      let cardToMove = card;
+
+      if (!cardToMove) return state;
+
       if (fromZone === 'deck' || fromZone === 'extraDeck') {
-        cardToMove = { ...card, isFaceUp: true };
+        cardToMove = { ...cardToMove, isFaceUp: true };
       }
-      
-      newDest = addCardToZone(newDest, toZone, toIndex, cardToMove);
 
-      if (fromPlayer === toPlayer) {
-        return setPlayer(state, fromPlayer, newDest);
+      let newState: Partial<GameStore> = {};
+
+      if (fromZone === 'extraMonsterZone') {
+        newState.extraMonsterZones = state.extraMonsterZones.map((emz, i) =>
+          i === (fromIndex ?? 0) ? { ...emz, card: null, controllerPlayerId: null } : emz
+        );
+      } else {
+        const source = getPlayer(state, fromPlayer);
+        const newSource = removeCardFromZone(source, fromZone, fromIndex);
+        newState = { ...newState, ...setPlayer(state, fromPlayer, newSource) };
       }
-      
-      return {
-        ...setPlayer(state, fromPlayer, newSource),
-        ...setPlayer(state, toPlayer, newDest),
-      };
+
+      if (toZone === 'extraMonsterZone') {
+        const emzIndex = toIndex ?? 0;
+        const currentEmz = (newState.extraMonsterZones ?? state.extraMonsterZones)[emzIndex];
+        if (currentEmz?.card) return state;
+
+        const newEmzs = (newState.extraMonsterZones ?? [...state.extraMonsterZones]).map((emz, i) =>
+          i === emzIndex ? { ...emz, card: cardToMove, controllerPlayerId: fromPlayer } : emz
+        );
+        newState.extraMonsterZones = newEmzs;
+      } else {
+        const dest = getPlayer({ ...state, ...newState } as GameStore, toPlayer);
+        const newDest = addCardToZone(dest, toZone, toIndex, cardToMove);
+        newState = { ...newState, ...setPlayer({ ...state, ...newState } as GameStore, toPlayer, newDest) };
+      }
+
+      return newState;
     });
   },
 
   setCardFaceUp: (playerId, zone, index, faceUp) => {
     set((state) => {
+      if (zone === 'extraMonsterZone') {
+        const emzIndex = index ?? 0;
+        const emz = state.extraMonsterZones[emzIndex];
+        if (!emz?.card) return state;
+        return {
+          extraMonsterZones: state.extraMonsterZones.map((z, i) =>
+            i === emzIndex ? { ...z, card: { ...z.card!, isFaceUp: faceUp } } : z
+          ),
+        };
+      }
+
       const player = getPlayer(state, playerId);
       const { card, container, actualIndex } = getCardFromZone(player, zone, index);
       if (!card || !container) return state;
 
       const newCard = { ...card, isFaceUp: faceUp };
-      
+
       if (zone === 'monsterZones' || zone === 'spellTrapZones') {
         const zones = [...player.monsterZones];
         if (zone === 'spellTrapZones') {
@@ -273,13 +312,24 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   setCardAttack: (playerId, zone, index, isAttack) => {
     set((state) => {
+      if (zone === 'extraMonsterZone') {
+        const emzIndex = index ?? 0;
+        const emz = state.extraMonsterZones[emzIndex];
+        if (!emz?.card) return state;
+        return {
+          extraMonsterZones: state.extraMonsterZones.map((z, i) =>
+            i === emzIndex ? { ...z, card: { ...z.card!, isAttack } } : z
+          ),
+        };
+      }
+
       const player = getPlayer(state, playerId);
       if (zone !== 'monsterZones') return state;
-      
+
       const zones = [...player.monsterZones];
       const card = zones[index ?? 0].card;
       if (!card) return state;
-      
+
       zones[index ?? 0] = { ...zones[index ?? 0], card: { ...card, isAttack } };
       return setPlayer(state, playerId, { ...player, monsterZones: zones });
     });
@@ -297,7 +347,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const arr = getZoneArray(player, zone);
       if (!arr) return state;
 
-      // Find the card
       const cardIndex = arr.findIndex((item: any) => {
         if (zone === 'monsterZones' || zone === 'spellTrapZones' || zone === 'fieldZone') {
           return (item as Zone).card?.instanceId === cardInstanceId;
@@ -318,10 +367,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
       if (!card) return state;
 
-      // Remove from current position
       let newPlayer = removeCardFromZone(player, zone, cardIndex);
-
-      // Add to temp hand face up
       newPlayer.tempHand = [...newPlayer.tempHand, { ...card, isFaceUp: true }];
 
       return setPlayer(state, playerId, newPlayer);
@@ -330,6 +376,21 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   sendToGraveyard: (playerId, zone, index) => {
     set((state) => {
+      if (zone === 'extraMonsterZone') {
+        const emzIndex = index ?? 0;
+        const emz = state.extraMonsterZones[emzIndex];
+        if (!emz?.card) return state;
+        const controller = emz.controllerPlayerId ?? playerId;
+        const controllerPlayer = getPlayer(state, controller);
+        const newController = { ...controllerPlayer, graveyard: [...controllerPlayer.graveyard, emz.card] };
+        return {
+          ...setPlayer(state, controller, newController),
+          extraMonsterZones: state.extraMonsterZones.map((z, i) =>
+            i === emzIndex ? { ...z, card: null, controllerPlayerId: null } : z
+          ),
+        };
+      }
+
       const player = getPlayer(state, playerId);
       const { card } = getCardFromZone(player, zone, index);
       if (!card) return state;
